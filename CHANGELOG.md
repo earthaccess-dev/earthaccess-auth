@@ -10,7 +10,7 @@ changelog for history predating the extraction.
 
 ## [Unreleased]
 
-### Changed
+### Maintenance
 
 - The weekly CMR sweep reports drift from the vendored `BUCKET_REGISTRY`
   in an issue instead of a pull request, which the default `GITHUB_TOKEN`
