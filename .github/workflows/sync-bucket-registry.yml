@@ -35,9 +35,6 @@ jobs:
       - name: Install package
         run: uv sync --locked --no-default-groups
 
-      # One sweep writes both files. Drift does not fail this step: only a
-      # sweep that could not run does, so a red run always means the job
-      # itself needs attention.
       - name: Sweep CMR and diff against the vendored BUCKET_REGISTRY
         id: sweep
         run: |
@@ -57,10 +54,6 @@ jobs:
             drift.txt
           retention-days: 30
 
-      # The default GITHUB_TOKEN may open issues but, unless the repository
-      # opts in, not pull requests. One open issue tracks the drift: a later
-      # run leaves it alone while the drift is the same, and comments on it
-      # when the drift changes.
       - name: Open or update the drift issue
         if: steps.sweep.outputs.drift == 'true'
         env:
