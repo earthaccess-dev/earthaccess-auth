@@ -14,8 +14,8 @@ jobs:
     name: Sweep CMR and diff against the vendored bucket registry
     runs-on: ubuntu-latest
     permissions:
-      contents: write # only the sync branch, via create-pull-request below
-      pull-requests: write
+      contents: read
+      issues: write # the drift issue below
     steps:
       - name: Checkout sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,46 +35,85 @@ jobs:
       - name: Install package
         run: uv sync --locked --no-default-groups
 
-      - name: Sweep CMR for the current bucket -> endpoint mapping
+      # One sweep writes both files. Drift does not fail this step: only a
+      # sweep that could not run does, so a red run always means the job
+      # itself needs attention.
+      - name: Sweep CMR and diff against the vendored BUCKET_REGISTRY
+        id: sweep
         run: |
           uv run --no-sync python scripts/sync_bucket_registry.py \
-            --output scripts/bucket_registry.latest.json
+            --output bucket_registry.json \
+            --drift-report drift.txt
+          if [ -s drift.txt ]; then
+            echo "drift=true" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Diff against the vendored BUCKET_ENDPOINTS (for the PR body)
-        id: diff
-        run: |
-          uv run --no-sync python scripts/sync_bucket_registry.py \
-            --check > drift.txt || true
-          {
-            echo "summary<<EOF"
-            cat drift.txt
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-
-      # bucket_registry.latest.json only changes when the live CMR sweep's
-      # output differs from what's committed, so this naturally no-ops (no
-      # PR opened) when there's no drift.
-      - name: Open a PR if the sweep changed
-        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+      - name: Upload the swept registry
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          commit-message: "chore: update CMR bucket registry snapshot"
-          title: "chore: CMR bucket registry drift detected"
-          body: |
-            The weekly CMR sweep (`scripts/sync_bucket_registry.py`) found a
-            different bucket -> `s3credentials` endpoint mapping than what's
-            committed in `scripts/bucket_registry.latest.json`.
+          name: bucket-registry
+          path: |
+            bucket_registry.json
+            drift.txt
+          retention-days: 30
 
-            Diff against the vendored `BUCKET_ENDPOINTS` in
-            `src/earthaccess_auth/daac.py`:
+      # The default GITHUB_TOKEN may open issues but, unless the repository
+      # opts in, not pull requests. One open issue tracks the drift: a later
+      # run leaves it alone while the drift is the same, and comments on it
+      # when the drift changes.
+      - name: Open or update the drift issue
+        if: steps.sweep.outputs.drift == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "CMR bucket registry drift detected"
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "The weekly CMR sweep (\`scripts/sync_bucket_registry.py\`) found a"
+            echo "bucket -> \`s3credentials\` endpoint mapping that differs from the"
+            echo "vendored \`BUCKET_REGISTRY\` in \`src/earthaccess_auth/daac.py\`:"
+            echo
+            echo '```'
+            cat drift.txt
+            echo '```'
+            echo
+            echo "If this reflects a real, intentional CMR change (new mission, new"
+            echo "DAAC, endpoint migration), update \`BUCKET_REGISTRY\` by hand to"
+            echo "match, then close this issue. See"
+            echo "\`docs/explanation/cmr-s3-buckets.md\`. The full swept registry is"
+            echo "the \`bucket-registry\` artifact of the run below."
+            echo
+            echo "Latest run that found this drift: $RUN_URL"
+          } > body.md
 
-            ```
-            ${{ steps.diff.outputs.summary }}
-            ```
+          number="$(
+            gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+              --search "in:title \"$TITLE\"" --json number,title \
+              --jq 'map(select(.title == env.TITLE)) | .[0].number // empty'
+          )"
+          if [ -z "$number" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file body.md
+            exit 0
+          fi
 
-            If this reflects a real, intentional CMR change (new mission, new
-            DAAC, endpoint migration), update `BUCKET_ENDPOINTS` in `daac.py` by
-            hand to match before merging — see
-            `docs/explanation/cmr-s3-buckets.md`.
-          branch: sync/bucket-registry
-          delete-branch: true
-          add-paths: scripts/bucket_registry.latest.json
+          drift="$(cat drift.txt)"
+          current="$(
+            gh issue view "$number" --repo "$GITHUB_REPOSITORY" --json body --jq .body |
+              tr -d '\r'
+          )"
+          if [[ "$current" == *"$drift"* ]]; then
+            echo "Issue #$number already reports this drift."
+            exit 0
+          fi
+
+          gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file body.md
+          {
+            echo "The drift changed. The issue description now shows the latest sweep:"
+            echo
+            echo '```'
+            cat drift.txt
+            echo '```'
+            echo
+            echo "Run: $RUN_URL"
+          } > comment.md
+          gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file comment.md

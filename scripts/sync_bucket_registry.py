@@ -22,6 +22,7 @@ DAAC (and therefore the endpoint) from the bucket name.
 Usage:
     python sync_bucket_registry.py --output bucket_registry.json
     python sync_bucket_registry.py --check   # diff against the vendored mapping, exit 1 on drift
+    python sync_bucket_registry.py --drift-report drift.txt   # same diff to a file, exit 0
 
 See docs/explanation/cmr-s3-buckets.md for the full method writeup.
 """
@@ -216,10 +217,13 @@ def build_bucket_registry(
     }
 
 
-def diff_against_vendored(registry: dict[str, BucketEndpoint]) -> bool:
-    """Log a diff of `registry` against the vendored mapping.
+def drift_report(registry: dict[str, BucketEndpoint]) -> list[str]:
+    """Describe how `registry` differs from the vendored mapping.
 
-    Returns True if there's drift (for use as a CI exit-code gate).
+    Returns a heading for each kind of difference, followed by one line
+    per bucket, or an empty list when the two match. The lines hold only
+    the differences (no collection counts), so the report stays identical
+    from one sweep to the next for as long as the drift itself does.
     """
     vendored = {
         bucket: (info.endpoint, info.region) for bucket, info in BUCKET_REGISTRY.items()
@@ -234,23 +238,33 @@ def diff_against_vendored(registry: dict[str, BucketEndpoint]) -> bool:
         if swept[bucket] != vendored[bucket]
     )
 
-    if not (added or removed or changed):
+    lines: list[str] = []
+    if added:
+        lines.append(f"New buckets in CMR ({len(added)}):")
+        lines.extend(f"  + {bucket} -> {swept[bucket]}" for bucket in added)
+    if removed:
+        lines.append(f"Buckets no longer in CMR ({len(removed)}):")
+        lines.extend(f"  - {bucket} -> {vendored[bucket]}" for bucket in removed)
+    if changed:
+        lines.append(f"Buckets with a changed endpoint or region ({len(changed)}):")
+        lines.extend(
+            f"  ~ {bucket}: {vendored[bucket]} -> {swept[bucket]}" for bucket in changed
+        )
+    return lines
+
+
+def diff_against_vendored(registry: dict[str, BucketEndpoint]) -> bool:
+    """Log a diff of `registry` against the vendored mapping.
+
+    Returns True if there's drift (for use as a CI exit-code gate).
+    """
+    lines = drift_report(registry)
+    if not lines:
         logger.info("No drift: vendored BUCKET_REGISTRY matches the current CMR sweep.")
         return False
 
-    if added:
-        logger.info("New buckets in CMR (%d):", len(added))
-        for bucket in added:
-            logger.info("  + %s -> %s", bucket, swept[bucket])
-    if removed:
-        logger.info("Buckets no longer in CMR (%d):", len(removed))
-        for bucket in removed:
-            logger.info("  - %s -> %s", bucket, vendored[bucket])
-    if changed:
-        logger.info("Buckets with a changed endpoint or region (%d):", len(changed))
-        for bucket in changed:
-            logger.info("  ~ %s: %s -> %s", bucket, vendored[bucket], swept[bucket])
-
+    for line in lines:
+        logger.info("%s", line)
     return True
 
 
@@ -266,6 +280,15 @@ def main() -> None:
         help=(
             "Diff the sweep against the vendored BUCKET_REGISTRY (endpoints "
             "+ regions) and exit 1 on drift."
+        ),
+    )
+    parser.add_argument(
+        "--drift-report",
+        help=(
+            "Write the diff against the vendored BUCKET_REGISTRY to this "
+            "path. The file is empty when there is no drift. Unlike "
+            "--check, drift does not change the exit status, so a caller "
+            "can tell drift apart from a failed sweep."
         ),
     )
     parser.add_argument(
@@ -302,6 +325,14 @@ def main() -> None:
             # every scheduled run.
             f.write("\n")
         logger.info("Wrote %s", args.output)
+
+    if args.drift_report:
+        lines = drift_report(registry)
+        with open(args.drift_report, "w") as f:  # noqa: PTH123
+            f.writelines(f"{line}\n" for line in lines)
+        logger.info(
+            "Wrote %s (%s)", args.drift_report, "drift found" if lines else "no drift"
+        )
 
     if args.check and diff_against_vendored(registry):
         sys.exit(1)

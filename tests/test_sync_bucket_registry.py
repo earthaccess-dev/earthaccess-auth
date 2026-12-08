@@ -24,6 +24,7 @@ build_bucket_registry = sync_bucket_registry.build_bucket_registry
 split_bucket_and_prefix = sync_bucket_registry.split_bucket_and_prefix
 BucketEndpoint = sync_bucket_registry.BucketEndpoint
 diff_against_vendored = sync_bucket_registry.diff_against_vendored
+drift_report = sync_bucket_registry.drift_report
 
 
 def _collection(
@@ -219,3 +220,46 @@ def test_diff_flags_region_drift() -> None:
         providers=set(),
     )
     assert diff_against_vendored(registry) is True
+
+
+def test_drift_report_lists_each_kind_of_difference() -> None:
+    registry = {
+        bucket: BucketEndpoint(
+            bucket=bucket,
+            endpoint=info.endpoint,
+            region=info.region,
+            providers=set(),
+        )
+        for bucket, info in BUCKET_REGISTRY.items()
+    }
+    assert drift_report(registry) == []
+
+    removed = registry.pop("prod-lads")
+    registry["new-mission-protected"] = BucketEndpoint(
+        bucket="new-mission-protected",
+        endpoint="https://example.earthdata.nasa.gov/s3credentials",
+        region="us-west-2",
+        providers=set(),
+    )
+    moved = registry["podaac-ops-cumulus-protected"]
+    registry["podaac-ops-cumulus-protected"] = BucketEndpoint(
+        bucket=moved.bucket,
+        endpoint=moved.endpoint,
+        region="eu-west-1",
+        providers=set(),
+    )
+
+    assert drift_report(registry) == [
+        "New buckets in CMR (1):",
+        (
+            "  + new-mission-protected -> "
+            "('https://example.earthdata.nasa.gov/s3credentials', 'us-west-2')"
+        ),
+        "Buckets no longer in CMR (1):",
+        f"  - prod-lads -> ('{removed.endpoint}', '{removed.region}')",
+        "Buckets with a changed endpoint or region (1):",
+        (
+            f"  ~ podaac-ops-cumulus-protected: ('{moved.endpoint}', '{moved.region}')"
+            f" -> ('{moved.endpoint}', 'eu-west-1')"
+        ),
+    ]

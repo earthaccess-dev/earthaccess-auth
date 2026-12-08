@@ -10,6 +10,13 @@ changelog for history predating the extraction.
 
 ## [Unreleased]
 
+### Changed
+
+- The weekly CMR sweep reports drift from the vendored `BUCKET_REGISTRY`
+  in an issue instead of a pull request, which the default `GITHUB_TOKEN`
+  is not permitted to open. `scripts/sync_bucket_registry.py` gained
+  `--drift-report PATH` for this.
+
 ## [0.4.0] - 2026-10-06
 
 ### Added
