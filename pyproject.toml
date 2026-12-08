@@ -57,7 +57,7 @@ typecheck = [
 docs = [
   "mkdocs >=1.2,!=1.6.0,<2.0",
   "mkdocs-material >=9.7.1,<10.0",
-  "mkdocstrings[python] >=0.19.0",
+  "mkdocstrings[python] >=1.0.7",
   "pymdown-extensions >=9.2",
   "pygments >=2.11.1",
   # so mkdocstrings can import adapters.fsspec / adapters.obstore for their docstrings
