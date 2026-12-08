@@ -10,6 +10,12 @@ changelog for history predating the extraction.
 
 ## [Unreleased]
 
+### Maintenance
+
+- The weekly CMR sweep reports drift from the vendored `BUCKET_REGISTRY`
+  in an issue instead of a pull request. `scripts/sync_bucket_registry.py`
+  can now specify `--drift-report PATH`.
+
 ## [0.4.0] - 2026-10-06
 
 ### Added

@@ -76,9 +76,15 @@ possible differences:
 - buckets that are no longer in CMR
 - a bucket with a different credentials endpoint or region
 
-A scheduled CI job runs the sweep every week. If the result changes, the
-job opens a pull request. This way, users don't get runtime failures when
-CMR changes.
+`--drift-report PATH` writes the same differences to a file and leaves the
+exit status at zero. The file is empty if there are none.
+
+A scheduled CI job runs the sweep every week. If the sweep differs from
+the vendored registry, the job opens an issue that lists the differences,
+and a maintainer updates `BUCKET_REGISTRY` by hand. While that issue is
+open, later runs comment on it only when the differences change. The job
+itself fails only when the sweep can't run. This way, users don't get
+runtime failures when CMR changes.
 
 ## Cleaning the raw data
 
