@@ -10,6 +10,13 @@ changelog for history predating the extraction.
 
 ## [Unreleased]
 
+### Changed
+
+- Updated the vendored `BUCKET_REGISTRY` to match CMR as of 2026-12-07.
+  Added `asf-cumulus-prod-products` (ASF's UAVSAR collections), so
+  credentials for it resolve to ASF's `s3credentials` endpoint. Removed
+  `asdc2-prod-protected`, which no ASDC collection lists any more.
+
 ### Maintenance
 
 - The weekly CMR sweep reports drift from the vendored `BUCKET_REGISTRY`
