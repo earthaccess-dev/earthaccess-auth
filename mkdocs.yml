@@ -78,6 +78,7 @@ nav:
       - "List the contents of an S3 bucket": howto/list-bucket-contents.md
       - "Identify a file from its magic bytes": howto/magic-bytes.md
       - "Get S3 credentials and bearer tokens": howto/s3-credentials-and-bearer-token.md
+      - "Read data from multiple threads": howto/read-from-threads.md
   - Explanation:
       - "Choosing a backend": explanation/choosing-a-backend.md
       - "How the bucket registry is built": explanation/cmr-s3-buckets.md
