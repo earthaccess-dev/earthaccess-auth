@@ -45,5 +45,6 @@ one authenticated instance and pass each one where you need it.
 - [List the contents of an S3 bucket](howto/list-bucket-contents.md)
 - [Identify a file from its magic bytes](howto/magic-bytes.md)
 - [Get S3 credentials and bearer tokens](howto/s3-credentials-and-bearer-token.md)
+- [Read data from multiple threads](howto/read-from-threads.md)
 - [Choosing a backend](explanation/choosing-a-backend.md): obstore vs. obspec-utils vs. fsspec vs. s3fs
 - [API reference](reference/api.md)
